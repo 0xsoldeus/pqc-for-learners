@@ -54,7 +54,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.OQS_INSTALL_PATH }}
-          key: ${{ runner.os }}-${{ runner.arch }}-liboqs-${{ env.LIBOQS_VERSION }}-shared-v1
+          key: ${{ runner.os }}-${{ runner.arch }}-liboqs-${{ env.LIBOQS_VERSION }}-std-shared-v1
 
       - name: Build and install pinned liboqs
         shell: bash
@@ -75,7 +75,8 @@ jobs:
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_INSTALL_PREFIX="$OQS_INSTALL_PATH" \
               -DBUILD_SHARED_LIBS=ON \
-              -DOQS_BUILD_ONLY_LIB=ON 2>&1 | tee -a "$log"
+              -DOQS_BUILD_ONLY_LIB=ON \\
+              -DOQS_ALGS_ENABLED=STD 2>&1 | tee -a "$log"
             cmake --build /tmp/liboqs-src/build --parallel 2 2>&1 | tee -a "$log"
             cmake --install /tmp/liboqs-src/build 2>&1 | tee -a "$log"
           else
