@@ -159,6 +159,21 @@ Study the KEM interface and the ML-KEM standard (FIPS 203), then use liboqs-pyth
 
 ### 03 · Digital Signatures — ML-DSA and SLH-DSA
 
+Compare module-lattice signatures (FIPS 204) with stateless hash-based signatures (FIPS 205), then run signing and verification through liboqs-python.
+
+- [Module 03 guide](03-digital-signatures/README.md)
+- [ML-DSA vs SLH-DSA notebook](03-digital-signatures/01-mldsa-vs-slhdsa.ipynb) · [Open in Colab](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/03-digital-signatures/01-mldsa-vs-slhdsa.ipynb)
+- [Practical liboqs signatures lab](03-digital-signatures/02-liboqs-signatures-lab.ipynb) · [Open in Colab](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/03-digital-signatures/02-liboqs-signatures-lab.ipynb)
+
+### 04 · Hybrid Cryptography and Migration
+
+Explore a carefully labeled teaching example combining X25519 and ML-KEM, with HKDF-SHA-256 and transcript binding. This is not a standardized production protocol.
+
+- [Module 04 guide](04-migration-and-practice/README.md)
+- [X25519 + ML-KEM hybrid notebook](04-migration-and-practice/03-hybrid-cryptography.ipynb) · [Open in Colab](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/04-migration-and-practice/03-hybrid-cryptography.ipynb)
+
+### 03 · Digital Signatures — ML-DSA and SLH-DSA
+
 Compare lattice-based ML-DSA (FIPS 204) with hash-based SLH-DSA (FIPS 205). Explore signing and verification through a supported cryptographic library.
 
 ### 04 · Migration and Practice
