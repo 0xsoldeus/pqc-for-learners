@@ -68,10 +68,11 @@ pqc-for-learners/
 │   └── 02-liboqs-lab.ipynb
 ├── 03-digital-signatures/
 │   ├── README.md
-│   └── notebooks/
+│   ├── 01-mldsa-vs-slhdsa.ipynb
+│   └── 02-liboqs-signatures-lab.ipynb
 ├── 04-migration-and-practice/
 │   ├── README.md
-│   └── notebooks/
+│   └── 03-hybrid-cryptography.ipynb
 ├── exercises/
 └── solutions/
 ~~~
@@ -136,6 +137,9 @@ The Colab badges are provided as convenient launch links. A notebook can be open
 | Quantum threat and Shor's algorithm | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/01-foundations/01-the-quantum-threat.ipynb) |
 | LWE mathematics | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/01-foundations/02-lwe-math.ipynb) |
 | ML-KEM with liboqs | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/02-key-encapsulation/02-liboqs-lab.ipynb) |
+| ML-DSA vs SLH-DSA | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/03-digital-signatures/01-mldsa-vs-slhdsa.ipynb) |
+| ML-DSA and SLH-DSA with liboqs | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/03-digital-signatures/02-liboqs-signatures-lab.ipynb) |
+| X25519 + ML-KEM hybrid lab | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/04-migration-and-practice/03-hybrid-cryptography.ipynb) |
 
 Colab support for native cryptographic libraries can vary. If the liboqs backend is unavailable in a Colab runtime, run the practical lab locally using the official installation guide.
 
@@ -156,6 +160,21 @@ Study the KEM interface and the ML-KEM standard (FIPS 203), then use liboqs-pyth
 - [Module 02 guide](02-key-encapsulation/README.md)
 - [Pedagogical polynomial and module-LWE building blocks](02-key-encapsulation/mlkem_math.py)
 - [Practical liboqs ML-KEM notebook](02-key-encapsulation/02-liboqs-lab.ipynb) · [Open in Colab](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/02-key-encapsulation/02-liboqs-lab.ipynb)
+
+### 03 · Digital Signatures — ML-DSA and SLH-DSA
+
+Compare module-lattice signatures (FIPS 204) with stateless hash-based signatures (FIPS 205), then run signing and verification through liboqs-python.
+
+- [Module 03 guide](03-digital-signatures/README.md)
+- [ML-DSA vs SLH-DSA notebook](03-digital-signatures/01-mldsa-vs-slhdsa.ipynb) · [Open in Colab](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/03-digital-signatures/01-mldsa-vs-slhdsa.ipynb)
+- [Practical liboqs signatures lab](03-digital-signatures/02-liboqs-signatures-lab.ipynb) · [Open in Colab](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/03-digital-signatures/02-liboqs-signatures-lab.ipynb)
+
+### 04 · Hybrid Cryptography and Migration
+
+Explore a carefully labeled teaching example combining X25519 and ML-KEM, with HKDF-SHA-256 and transcript binding. This is not a standardized production protocol.
+
+- [Module 04 guide](04-migration-and-practice/README.md)
+- [X25519 + ML-KEM hybrid notebook](04-migration-and-practice/03-hybrid-cryptography.ipynb) · [Open in Colab](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/04-migration-and-practice/03-hybrid-cryptography.ipynb)
 
 ### 03 · Digital Signatures — ML-DSA and SLH-DSA
 
