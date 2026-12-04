@@ -216,6 +216,28 @@ Use primary sources when checking algorithm definitions, parameter sets, and imp
 
 Standards and library support evolve. Check the linked primary documentation for the current status before relying on an algorithm or API.
 
+## Phase 5 — Exercises and reference solutions
+
+The repository includes three hands-on coding challenges, reference implementations, unit tests and GitHub Actions CI:
+
+- [Exercise 01 — Timing-analysis harness](exercises/01-timing-analysis/README.md)
+- [Exercise 02 — Hybrid key-exchange mini-project](exercises/02-hybrid-key-exchange/README.md) — X25519 + ML-KEM + HKDF-SHA-256, transcript encoding and lifecycle tests.
+- [Exercise 03 — PQC signature-envelope verifier](exercises/03-signature-verifier/README.md)
+- [All exercises](exercises/README.md) · [Reference solutions](solutions/README.md)
+
+### Verification and CI
+
+[![PQC for Learners CI](https://github.com/0xsoldeus/pqc-for-learners/actions/workflows/ci.yml/badge.svg)](https://github.com/0xsoldeus/pqc-for-learners/actions/workflows/ci.yml)
+
+GitHub Actions is configured to install the native liboqs dependency, require enabled ML-KEM, ML-DSA and SLH-DSA mechanisms, run unit tests, execute every notebook with nbclient, and run the pedagogical arithmetic self-tests. A green workflow is the runtime evidence; a valid notebook JSON file alone is not an execution result.
+
+For local test setup:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
 ## Contributing
 
 Contributions that improve explanations, mathematical correctness, accessibility, tests, or notebook reproducibility are welcome.
