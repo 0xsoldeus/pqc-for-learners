@@ -9,4 +9,4 @@ cryptography>=42.0
 
 # Practical post-quantum cryptography labs.
 # The Python wrapper may require a separately installed/built native liboqs library.
-liboqs-python
+liboqs-python==0.16.0
