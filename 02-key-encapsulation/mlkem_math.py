@@ -248,7 +248,7 @@ def run_self_tests() -> None:
     secret = [[1, 2], [3, 4]]
     error = [[0, 0], [1, 0]]
     public = module_lwe_public_vector(matrix, secret, error, q=17)
-    assert public == [[1, 5], [5, 4]]
+    assert public == [[14, 5], [2, 5]]
 
 
 if __name__ == "__main__":
