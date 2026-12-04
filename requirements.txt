@@ -4,6 +4,9 @@ jupyterlab>=4.0
 ipykernel>=6.0
 matplotlib>=3.8
 
+# X25519 and HKDF primitives used by the hybrid teaching notebook.
+cryptography>=42.0
+
 # Practical post-quantum cryptography labs.
 # The Python wrapper may require a separately installed/built native liboqs library.
 liboqs-python
