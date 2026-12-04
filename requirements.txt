@@ -1,0 +1,9 @@
+# Core numerical and notebook environment
+numpy>=1.26
+jupyterlab>=4.0
+ipykernel>=6.0
+matplotlib>=3.8
+
+# Practical post-quantum cryptography labs.
+# The Python wrapper may require a separately installed/built native liboqs library.
+liboqs-python
