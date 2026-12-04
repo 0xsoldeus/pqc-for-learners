@@ -10,21 +10,21 @@ oqs = pytest.importorskip("oqs")
 from solutions_03_signature import signature_module
 
 
-def available_algorithm():
+@pytest.mark.parametrize(
+    "family,preferred",
+    [
+        ("ML-DSA-", "ML-DSA-65"),
+        ("SLH-DSA-", "SLH-DSA-SHA2-128s"),
+    ],
+)
+def test_native_signature_family_round_trip_and_tampering(family, preferred):
     enabled = oqs.get_enabled_sig_mechanisms()
-    for preferred in ("ML-DSA-65", "SLH-DSA-SHA2-128s"):
-        if preferred in enabled:
-            return preferred
-    return next(
-        (name for name in enabled if name.startswith(("ML-DSA-", "SLH-DSA-"))),
-        None,
+    algorithm = preferred if preferred in enabled else next(
+        (name for name in enabled if name.startswith(family)), None
     )
-
-
-def test_native_signature_envelope_round_trip_and_tampering():
-    algorithm = available_algorithm()
     if algorithm is None:
-        pytest.skip("No native ML-DSA or SLH-DSA mechanism enabled")
+        pytest.fail(f"CI requires an enabled native {family} mechanism")
+
     message = b"pqc-for-learners signed test payload"
     envelope = signature_module.create_envelope(algorithm, message)
     assert signature_module.verify_envelope(envelope)
@@ -41,9 +41,14 @@ def test_native_signature_envelope_round_trip_and_tampering():
 
 
 def test_signature_envelope_rejects_bad_schema_and_base64():
-    algorithm = available_algorithm()
+    enabled = oqs.get_enabled_sig_mechanisms()
+    algorithm = next(
+        (name for name in enabled if name.startswith(("ML-DSA-", "SLH-DSA-"))),
+        None,
+    )
     if algorithm is None:
-        pytest.skip("No native ML-DSA or SLH-DSA mechanism enabled")
+        pytest.fail("CI requires an enabled native ML-DSA or SLH-DSA mechanism")
+
     envelope = signature_module.create_envelope(algorithm, b"sample")
     malformed = dict(envelope)
     malformed.pop("signature_b64")
