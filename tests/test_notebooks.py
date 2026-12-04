@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import nbformat
@@ -12,6 +13,7 @@ NOTEBOOKS = sorted(
     path for path in ROOT.rglob("*.ipynb")
     if ".ipynb_checkpoints" not in path.parts
 )
+EXECUTED_DIR = Path(os.environ.get("PQC_EXECUTED_NOTEBOOKS_DIR", ROOT / "executed-notebooks"))
 
 
 @pytest.mark.parametrize(
@@ -29,6 +31,7 @@ def test_notebook_executes(notebook_path: Path):
         resources={"metadata": {"path": str(notebook_path.parent)}},
     )
     client.execute()
+
     errors = [
         (cell_index, output)
         for cell_index, cell in enumerate(notebook.cells)
@@ -37,3 +40,9 @@ def test_notebook_executes(notebook_path: Path):
         if output.output_type == "error"
     ]
     assert not errors, f"Notebook errors: {errors}"
+
+    # Persist the executed notebook (including outputs) as CI evidence.
+    relative = notebook_path.relative_to(ROOT)
+    executed_path = EXECUTED_DIR / relative
+    executed_path.parent.mkdir(parents=True, exist_ok=True)
+    nbformat.write(notebook, executed_path)
