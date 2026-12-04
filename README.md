@@ -153,6 +153,10 @@ Build the conceptual and mathematical foundation before working with algorithms.
 
 Study the KEM interface and the ML-KEM standard (FIPS 203), then use liboqs-python for key generation, encapsulation, and decapsulation experiments. Any simplified Python construction is a teaching model, not a conforming ML-KEM implementation.
 
+- [Module 02 guide](02-key-encapsulation/README.md)
+- [Pedagogical polynomial and module-LWE building blocks](02-key-encapsulation/mlkem_math.py)
+- [Practical liboqs ML-KEM notebook](02-key-encapsulation/02-liboqs-lab.ipynb) · [Open in Colab](https://colab.research.google.com/github/0xsoldeus/pqc-for-learners/blob/main/02-key-encapsulation/02-liboqs-lab.ipynb)
+
 ### 03 · Digital Signatures — ML-DSA and SLH-DSA
 
 Compare lattice-based ML-DSA (FIPS 204) with hash-based SLH-DSA (FIPS 205). Explore signing and verification through a supported cryptographic library.
