@@ -13,53 +13,174 @@ jobs:
   test:
     name: Python, native PQC and notebook execution
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      OQS_INSTALL_PATH: ${{ github.workspace }}/.cache/liboqs
+      LIBOQS_VERSION: "0.16.0"
+      LIBOQS_PYTHON_VERSION: "0.16.0"
     steps:
-      - name: Check out current default branch
-        uses: actions/checkout@v4
-        with:
-          # The GitHub connector can create several rapid commits; fetching
-          # the event SHA as an unadvertised ref can fail. Test current main.
-          ref: main
+      # This repository uses Git's SHA-256 object format. actions/checkout
+      # currently initializes a SHA-1 client and cannot fetch it. GitHub's
+      # source archive endpoint avoids that incompatible Git transport.
+      - name: Download repository source archive
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p artifacts
+          log=artifacts/source-download.log
+          trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 80 "$log" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
+          curl --fail --location --retry 3 \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
+            --output source.tar.gz 2>&1 | tee "$log"
+          tar -xzf source.tar.gz --strip-components=1
+          rm source.tar.gz
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
 
       - name: Install native build dependencies
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build libssl-dev python3-dev
+          set -Eeuo pipefail
+          mkdir -p artifacts
+          log=artifacts/system-dependencies.log
+          trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 80 "$log" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
+          sudo apt-get update 2>&1 | tee "$log"
+          sudo apt-get install -y build-essential cmake ninja-build libssl-dev python3-dev curl 2>&1 | tee -a "$log"
 
-      - name: Install Python dependencies
-        run: |
-          python -m pip install --upgrade pip setuptools wheel
-          python -m pip install -r requirements-dev.txt
+      - name: Restore cached liboqs native build
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.OQS_INSTALL_PATH }}
+          key: ${{ runner.os }}-${{ runner.arch }}-liboqs-${{ env.LIBOQS_VERSION }}-shared-v1
 
-      - name: Report native PQC capabilities
+      - name: Build and install pinned liboqs
+        shell: bash
         run: |
+          set -Eeuo pipefail
+          mkdir -p artifacts
+          log=artifacts/liboqs-build.log
+          trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 100 "$log" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
+          if [ ! -f "$OQS_INSTALL_PATH/lib/liboqs.so" ]; then
+            rm -rf "$OQS_INSTALL_PATH" /tmp/liboqs-src
+            mkdir -p /tmp/liboqs-src
+            curl --fail --location --retry 3 \
+              "https://api.github.com/repos/open-quantum-safe/liboqs/tarball/${LIBOQS_VERSION}" \
+              --output /tmp/liboqs-src/liboqs.tar.gz 2>&1 | tee "$log"
+            mkdir /tmp/liboqs-src/source
+            tar -xzf /tmp/liboqs-src/liboqs.tar.gz --strip-components=1 -C /tmp/liboqs-src/source
+            cmake -S /tmp/liboqs-src/source -B /tmp/liboqs-src/build -GNinja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_INSTALL_PREFIX="$OQS_INSTALL_PATH" \
+              -DBUILD_SHARED_LIBS=ON \
+              -DOQS_BUILD_ONLY_LIB=ON 2>&1 | tee -a "$log"
+            cmake --build /tmp/liboqs-src/build --parallel 2 2>&1 | tee -a "$log"
+            cmake --install /tmp/liboqs-src/build 2>&1 | tee -a "$log"
+          else
+            echo "Restored cached liboqs at $OQS_INSTALL_PATH" | tee "$log"
+          fi
+          test -f "$OQS_INSTALL_PATH/lib/liboqs.so"
+          echo "$OQS_INSTALL_PATH/lib" | sudo tee /etc/ld.so.conf.d/liboqs.conf
+          sudo ldconfig
+          ldconfig -p | grep -F liboqs.so | tee -a "$log"
+
+      - name: Install pinned Python dependencies and matching wrapper
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p artifacts
+          log=artifacts/python-install.log
+          trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 100 "$log" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
+          python -m pip install --upgrade pip setuptools wheel 2>&1 | tee "$log"
+          python -m pip install -r requirements-dev.txt "liboqs-python==${LIBOQS_PYTHON_VERSION}" 2>&1 | tee -a "$log"
+
+      - name: Report complete native mechanism inventory
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p artifacts
+          python scripts/env_report.py --output artifacts/mechanisms.json
+
+      - name: Require standardized mechanisms
+        shell: bash
+        run: |
+          set -Eeuo pipefail
           python - <<'PY'
-          import oqs
-          print("liboqs:", oqs.oqs_version())
-          print("ML-KEM:", [x for x in oqs.get_enabled_kem_mechanisms() if x.startswith("ML-KEM-")])
-          print("ML-DSA:", [x for x in oqs.get_enabled_sig_mechanisms() if x.startswith("ML-DSA-")])
-          print("SLH-DSA:", [x for x in oqs.get_enabled_sig_mechanisms() if x.startswith("SLH-DSA-")])
-          required = (
-              any(x.startswith("ML-KEM-") for x in oqs.get_enabled_kem_mechanisms())
-              and any(x.startswith("ML-DSA-") for x in oqs.get_enabled_sig_mechanisms())
-              and any(x.startswith("SLH-DSA-") for x in oqs.get_enabled_sig_mechanisms())
-          )
-          if not required:
-              raise SystemExit("Required standardized PQC mechanism families are not enabled")
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("artifacts/mechanisms.json").read_text())
+          kems = report["KEMs"]
+          sigs = report["Sigs"]
+          required = {
+              "ML-KEM-768": "ML-KEM-768" in kems,
+              "ML-DSA-65": "ML-DSA-65" in sigs,
+              "SLH-DSA variant": any(name.startswith("SLH-DSA-") for name in sigs),
+          }
+          for name, present in required.items():
+              print(f"{name}: {'PRESENT' if present else 'MISSING'}")
+          missing = [name for name, present in required.items() if not present]
+          if missing:
+              raise SystemExit("Required native mechanisms missing: " + ", ".join(missing))
           PY
 
       - name: Run unit and native cryptography tests
-        run: python -m pytest -q tests/test_timing_analysis.py tests/test_hybrid_kex.py tests/test_signature_envelope.py
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p artifacts
+          log=artifacts/native-tests.log
+          set +e
+          python -m pytest -q tests/test_timing_analysis.py tests/test_hybrid_kex.py tests/test_signature_envelope.py \
+            --junitxml=artifacts/junit-native.xml 2>&1 | tee "$log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            { echo "### Native test failure (last 100 log lines)"; echo '~~~text'; tail -n 100 "$log"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
 
       - name: Execute every Jupyter notebook
-        run: python -m pytest -q tests/test_notebooks.py
+        if: always()
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p artifacts
+          log=artifacts/notebook-tests.log
+          set +e
+          python -m pytest -q tests/test_notebooks.py --junitxml=artifacts/junit-notebooks.xml 2>&1 | tee "$log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            { echo "### Notebook execution failure (last 120 log lines)"; echo '~~~text'; tail -n 120 "$log"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
 
       - name: Run pedagogical ML-KEM arithmetic self-tests
-        run: python 02-key-encapsulation/mlkem_math.py
+        if: always()
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p artifacts
+          log=artifacts/mlkem-math.log
+          set +e
+          python 02-key-encapsulation/mlkem_math.py 2>&1 | tee "$log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            { echo "### ML-KEM arithmetic self-test failure"; echo '~~~text'; tail -n 100 "$log"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
+
+      - name: Upload environment, JUnit, logs and executed notebooks
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pqc-ci-evidence
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            artifacts/
+            executed-notebooks/
