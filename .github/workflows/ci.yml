@@ -15,8 +15,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Check out repository
+      - name: Check out current default branch
         uses: actions/checkout@v4
+        with:
+          # The GitHub connector can create several rapid commits; fetching
+          # the event SHA as an unadvertised ref can fail. Test current main.
+          ref: main
 
       - name: Set up Python
         uses: actions/setup-python@v5
