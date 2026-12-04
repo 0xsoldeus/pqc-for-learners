@@ -10,8 +10,26 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  lint:
+    name: Workflow lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Download repository source archive
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
+            --output source.tar.gz
+          tar -xzf source.tar.gz --strip-components=1
+      - name: Run actionlint
+        uses: docker://rhysd/actionlint:1.7.12
+
+  verify:
     name: Python, native PQC and notebook execution
+    needs: lint
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
