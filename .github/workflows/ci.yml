@@ -1,0 +1,61 @@
+name: PQC for Learners CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python, native PQC and notebook execution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build libssl-dev python3-dev
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install -r requirements-dev.txt
+
+      - name: Report native PQC capabilities
+        run: |
+          python - <<'PY'
+          import oqs
+          print("liboqs:", oqs.oqs_version())
+          print("ML-KEM:", [x for x in oqs.get_enabled_kem_mechanisms() if x.startswith("ML-KEM-")])
+          print("ML-DSA:", [x for x in oqs.get_enabled_sig_mechanisms() if x.startswith("ML-DSA-")])
+          print("SLH-DSA:", [x for x in oqs.get_enabled_sig_mechanisms() if x.startswith("SLH-DSA-")])
+          required = (
+              any(x.startswith("ML-KEM-") for x in oqs.get_enabled_kem_mechanisms())
+              and any(x.startswith("ML-DSA-") for x in oqs.get_enabled_sig_mechanisms())
+              and any(x.startswith("SLH-DSA-") for x in oqs.get_enabled_sig_mechanisms())
+          )
+          if not required:
+              raise SystemExit("Required standardized PQC mechanism families are not enabled")
+          PY
+
+      - name: Run unit and native cryptography tests
+        run: python -m pytest -q tests/test_timing_analysis.py tests/test_hybrid_kex.py tests/test_signature_envelope.py
+
+      - name: Execute every Jupyter notebook
+        run: python -m pytest -q tests/test_notebooks.py
+
+      - name: Run pedagogical ML-KEM arithmetic self-tests
+        run: python 02-key-encapsulation/mlkem_math.py
