@@ -13,7 +13,7 @@ This module connects the lattice mathematics from Module 01 to the standardized 
 
 `mlkem_math.py` is **not** a pure-Python implementation of ML-KEM. It is a collection of selected, readable mathematical building blocks. It deliberately omits the complete FIPS 203 algorithm, including the full SHAKE-based sampling and encoding paths, NTT-domain arithmetic, complete K-PKE construction, key/ciphertext serialization, implicit-rejection decapsulation, and all required validation details.
 
-The practical notebook uses the native `liboqs` implementation through its Python wrapper. The wrapper's availability and enabled algorithm list depend on how the native library was built. The notebook checks support at runtime rather than assuming every mechanism is enabled.
+The practical notebook uses the native `liboqs` implementation through its Python wrapper. The wrapper's availability and enabled algorithm list depend on how the native library was built. The notebook checks support at runtime rather than assuming every mechanism is enabled. Using an implementation of the ML-KEM algorithm through liboqs does **not** by itself mean the installed library or host cryptographic module is FIPS 140 validated or approved for a regulated deployment.
 
 ## ML-KEM parameter sets
 
