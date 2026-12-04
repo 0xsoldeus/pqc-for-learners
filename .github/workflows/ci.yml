@@ -33,9 +33,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      OQS_INSTALL_PATH: ${{ github.workspace }}/.cache/liboqs
+      OQS_INSTALL_PATH: /usr/local
       LIBOQS_VERSION: "0.16.0"
       LIBOQS_PYTHON_VERSION: "0.16.0"
+      OQS_ALGS_ENABLED: "STD"
     steps:
       # This repository uses Git's SHA-256 object format. actions/checkout
       # currently initializes a SHA-1 client and cannot fetch it. GitHub's
@@ -66,44 +67,56 @@ jobs:
           log=artifacts/system-dependencies.log
           trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 80 "$log" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
           sudo apt-get update 2>&1 | tee "$log"
-          sudo apt-get install -y build-essential cmake ninja-build libssl-dev python3-dev curl 2>&1 | tee -a "$log"
+          sudo apt-get install -y build-essential cmake ninja-build libssl-dev python3-dev curl git 2>&1 | tee -a "$log"
+
+      - name: Prepare /usr/local cache directories
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo mkdir -p /usr/local/lib /usr/local/include/oqs \
+            /usr/local/lib/cmake/liboqs /usr/local/lib/pkgconfig
+          sudo chown "$USER":"$USER" /usr/local/lib /usr/local/include
+          sudo chown -R "$USER":"$USER" /usr/local/include/oqs \
+            /usr/local/lib/cmake/liboqs /usr/local/lib/pkgconfig
 
       - name: Restore cached liboqs native build
+        id: liboqs-cache
         uses: actions/cache@v4
         with:
-          path: ${{ env.OQS_INSTALL_PATH }}
-          key: ${{ runner.os }}-${{ runner.arch }}-liboqs-${{ env.LIBOQS_VERSION }}-std-shared-v1
+          path: |
+            /usr/local/lib/liboqs*
+            /usr/local/include/oqs
+            /usr/local/lib/cmake/liboqs
+            /usr/local/lib/pkgconfig/liboqs.pc
+          key: ${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-liboqs-${{ env.LIBOQS_VERSION }}-${{ env.OQS_ALGS_ENABLED }}-python-${{ env.LIBOQS_PYTHON_VERSION }}-${{ hashFiles('scripts/build_liboqs.sh') }}-v1
+
+      - name: Report liboqs cache result
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          key="${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-liboqs-${{ env.LIBOQS_VERSION }}-${{ env.OQS_ALGS_ENABLED }}-python-${{ env.LIBOQS_PYTHON_VERSION }}-${{ hashFiles('scripts/build_liboqs.sh') }}-v1"
+          if [[ "${{ steps.liboqs-cache.outputs.cache-hit }}" == "true" ]]; then
+            echo "Cache restored from key: $key"
+          else
+            echo "Cache not found for input keys: $key"
+          fi
 
       - name: Build and install pinned liboqs
+        timeout-minutes: 20
         shell: bash
         run: |
           set -Eeuo pipefail
           mkdir -p artifacts
           log=artifacts/liboqs-build.log
           trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 100 "$log" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
-          if [ ! -f "$OQS_INSTALL_PATH/lib/liboqs.so" ]; then
-            rm -rf "$OQS_INSTALL_PATH" /tmp/liboqs-src
-            mkdir -p /tmp/liboqs-src
-            curl --fail --location --retry 3 \
-              "https://api.github.com/repos/open-quantum-safe/liboqs/tarball/${LIBOQS_VERSION}" \
-              --output /tmp/liboqs-src/liboqs.tar.gz 2>&1 | tee "$log"
-            mkdir /tmp/liboqs-src/source
-            tar -xzf /tmp/liboqs-src/liboqs.tar.gz --strip-components=1 -C /tmp/liboqs-src/source
-            cmake -S /tmp/liboqs-src/source -B /tmp/liboqs-src/build -GNinja \
-              -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_INSTALL_PREFIX="$OQS_INSTALL_PATH" \
-              -DBUILD_SHARED_LIBS=ON \
-              -DOQS_BUILD_ONLY_LIB=ON \\
-              -DOQS_ALGS_ENABLED=STD 2>&1 | tee -a "$log"
-            cmake --build /tmp/liboqs-src/build --parallel 2 2>&1 | tee -a "$log"
-            cmake --install /tmp/liboqs-src/build 2>&1 | tee -a "$log"
-          else
-            echo "Restored cached liboqs at $OQS_INSTALL_PATH" | tee "$log"
-          fi
-          test -f "$OQS_INSTALL_PATH/lib/liboqs.so"
-          echo "$OQS_INSTALL_PATH/lib" | sudo tee /etc/ld.so.conf.d/liboqs.conf
+          scripts/build_liboqs.sh 2>&1 | tee "$log"
+
+      - name: Refresh linker cache and verify native library
+        shell: bash
+        run: |
+          set -Eeuo pipefail
           sudo ldconfig
-          ldconfig -p | grep -F liboqs.so | tee -a "$log"
+          ls -l /usr/local/lib/liboqs*
 
       - name: Install pinned Python dependencies and matching wrapper
         shell: bash
