@@ -1,0 +1,73 @@
+name: Native liboqs smoke build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-smoke:
+    name: Build liboqs from tag 0.16.0
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Install build dependencies
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            build-essential cmake ninja-build libssl-dev git
+
+      - name: Verify tag and shallow clone liboqs 0.16.0
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git ls-remote --tags https://github.com/open-quantum-safe/liboqs.git \
+            'refs/tags/0.16.0' 'refs/tags/0.16.0^{}'
+          git clone --depth 1 --branch 0.16.0 --single-branch \
+            https://github.com/open-quantum-safe/liboqs.git liboqs
+
+      - name: Configure native build
+        timeout-minutes: 5
+        shell: bash
+        working-directory: liboqs
+        run: |
+          set -euxo pipefail
+          cmake -B build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DOQS_ALGS_ENABLED=STD
+
+      - name: Compile liboqs
+        timeout-minutes: 15
+        shell: bash
+        working-directory: liboqs
+        run: |
+          set -euxo pipefail
+          cmake --build build -j"$(nproc)"
+
+      - name: Install compiled liboqs
+        timeout-minutes: 3
+        shell: bash
+        working-directory: liboqs
+        run: |
+          set -euxo pipefail
+          sudo cmake --install build
+
+      - name: Refresh dynamic linker cache
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sudo ldconfig
+
+      - name: List installed liboqs libraries
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euxo pipefail
+          ls -l /usr/local/lib/liboqs*
