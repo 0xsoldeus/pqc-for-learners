@@ -59,6 +59,17 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install pinned Python and test dependencies
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p artifacts
+          log=artifacts/python-install.log
+          trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 100 "$log" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
+          python -m pip install --upgrade pip setuptools wheel 2>&1 | tee "$log"
+          python -m pip install -r requirements-dev.txt 2>&1 | tee -a "$log"
+
       - name: Install native build dependencies
         shell: bash
         run: |
@@ -118,15 +129,12 @@ jobs:
           sudo ldconfig
           ls -l /usr/local/lib/liboqs*
 
-      - name: Install pinned Python dependencies and matching wrapper
+      - name: Verify pinned liboqs-python wrapper version
         shell: bash
         run: |
           set -Eeuo pipefail
-          mkdir -p artifacts
-          log=artifacts/python-install.log
-          trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 100 "$log" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
-          python -m pip install --upgrade pip setuptools wheel 2>&1 | tee "$log"
-          python -m pip install -r requirements-dev.txt "liboqs-python==${LIBOQS_PYTHON_VERSION}" 2>&1 | tee -a "$log"
+          python -m pip show liboqs-python
+          python -c 'import importlib.metadata; assert importlib.metadata.version("liboqs-python") == "${LIBOQS_PYTHON_VERSION}"'
 
       - name: Report complete native mechanism inventory
         shell: bash
