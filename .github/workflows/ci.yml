@@ -10,94 +10,93 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Python, native PQC and notebook execution
+  lint:
+    name: Workflow lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Download source archive
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          curl --fail --location --retry 3 \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
+            --output source.tar.gz
+          tar -xzf source.tar.gz --strip-components=1
+      - name: Run actionlint
+        timeout-minutes: 2
+        uses: docker://rhysd/actionlint:1.7.12
+
+  verify:
+    name: Native PQC, tests and notebook execution
+    needs: lint
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      OQS_INSTALL_PATH: ${{ github.workspace }}/.cache/liboqs
+      OQS_INSTALL_PATH: /usr/local
       LIBOQS_VERSION: "0.16.0"
       LIBOQS_PYTHON_VERSION: "0.16.0"
+      OQS_ALGS_ENABLED: "STD"
     steps:
-      # This repository uses Git's SHA-256 object format. actions/checkout
-      # currently initializes a SHA-1 client and cannot fetch it. GitHub's
-      # source archive endpoint avoids that incompatible Git transport.
-      - name: Download repository source archive
+      - name: Download source archive
+        timeout-minutes: 3
         shell: bash
         run: |
           set -Eeuo pipefail
           mkdir -p artifacts
-          log=artifacts/source-download.log
-          trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 80 "$log" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
           curl --fail --location --retry 3 \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
-            --output source.tar.gz 2>&1 | tee "$log"
+            --output source.tar.gz
           tar -xzf source.tar.gz --strip-components=1
           rm source.tar.gz
 
       - name: Set up Python
+        timeout-minutes: 5
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Install native build dependencies
+        timeout-minutes: 8
         shell: bash
         run: |
           set -Eeuo pipefail
-          mkdir -p artifacts
-          log=artifacts/system-dependencies.log
-          trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 80 "$log" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
-          sudo apt-get update 2>&1 | tee "$log"
-          sudo apt-get install -y build-essential cmake ninja-build libssl-dev python3-dev curl 2>&1 | tee -a "$log"
-
-      - name: Restore cached liboqs native build
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.OQS_INSTALL_PATH }}
-          key: ${{ runner.os }}-${{ runner.arch }}-liboqs-${{ env.LIBOQS_VERSION }}-std-shared-v1
+          export DEBIAN_FRONTEND=noninteractive
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            build-essential cmake ninja-build libssl-dev python3-dev curl git
 
       - name: Build and install pinned liboqs
+        timeout-minutes: 20
         shell: bash
         run: |
-          set -Eeuo pipefail
-          mkdir -p artifacts
-          log=artifacts/liboqs-build.log
-          trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 100 "$log" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
-          if [ ! -f "$OQS_INSTALL_PATH/lib/liboqs.so" ]; then
-            rm -rf "$OQS_INSTALL_PATH" /tmp/liboqs-src
-            mkdir -p /tmp/liboqs-src
-            curl --fail --location --retry 3 \
-              "https://api.github.com/repos/open-quantum-safe/liboqs/tarball/${LIBOQS_VERSION}" \
-              --output /tmp/liboqs-src/liboqs.tar.gz 2>&1 | tee "$log"
-            mkdir /tmp/liboqs-src/source
-            tar -xzf /tmp/liboqs-src/liboqs.tar.gz --strip-components=1 -C /tmp/liboqs-src/source
-            cmake -S /tmp/liboqs-src/source -B /tmp/liboqs-src/build -GNinja \
-              -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_INSTALL_PREFIX="$OQS_INSTALL_PATH" \
-              -DBUILD_SHARED_LIBS=ON \
-              -DOQS_BUILD_ONLY_LIB=ON \\
-              -DOQS_ALGS_ENABLED=STD 2>&1 | tee -a "$log"
-            cmake --build /tmp/liboqs-src/build --parallel 2 2>&1 | tee -a "$log"
-            cmake --install /tmp/liboqs-src/build 2>&1 | tee -a "$log"
-          else
-            echo "Restored cached liboqs at $OQS_INSTALL_PATH" | tee "$log"
-          fi
-          test -f "$OQS_INSTALL_PATH/lib/liboqs.so"
-          echo "$OQS_INSTALL_PATH/lib" | sudo tee /etc/ld.so.conf.d/liboqs.conf
+          set -euo pipefail
+          set -x
+          git clone --depth 1 --branch "${LIBOQS_VERSION}" --single-branch \
+            https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs
+          cd /tmp/liboqs
+          cmake -S . -B build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr/local \
+            -DBUILD_SHARED_LIBS=ON \
+            -DOQS_BUILD_ONLY_LIB=ON \
+            -DOQS_ALGS_ENABLED=STD
+          cmake --build build -j"$(nproc)"
+          sudo cmake --install build
           sudo ldconfig
-          ldconfig -p | grep -F liboqs.so | tee -a "$log"
+          ls -l /usr/local/lib/liboqs*
 
-      - name: Install pinned Python dependencies and matching wrapper
+      - name: Install Python dependencies
+        timeout-minutes: 10
         shell: bash
         run: |
           set -Eeuo pipefail
-          mkdir -p artifacts
-          log=artifacts/python-install.log
-          trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 100 "$log" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
-          python -m pip install --upgrade pip setuptools wheel 2>&1 | tee "$log"
-          python -m pip install -r requirements-dev.txt "liboqs-python==${LIBOQS_PYTHON_VERSION}" 2>&1 | tee -a "$log"
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install -r requirements-dev.txt "liboqs-python==${LIBOQS_PYTHON_VERSION}"
 
       - name: Report complete native mechanism inventory
+        timeout-minutes: 3
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -105,6 +104,7 @@ jobs:
           python scripts/env_report.py --output artifacts/mechanisms.json
 
       - name: Require standardized mechanisms
+        timeout-minutes: 2
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -128,6 +128,7 @@ jobs:
           PY
 
       - name: Run unit and native cryptography tests
+        timeout-minutes: 15
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -144,6 +145,7 @@ jobs:
           fi
 
       - name: Execute every Jupyter notebook
+        timeout-minutes: 30
         if: always()
         shell: bash
         run: |
@@ -159,7 +161,8 @@ jobs:
             exit "$status"
           fi
 
-      - name: Run pedagogical ML-KEM arithmetic self-tests
+      - name: Run ML-KEM arithmetic self-tests
+        timeout-minutes: 3
         if: always()
         shell: bash
         run: |
@@ -175,7 +178,8 @@ jobs:
             exit "$status"
           fi
 
-      - name: Upload environment, JUnit, logs and executed notebooks
+      - name: Upload CI evidence
+        timeout-minutes: 3
         if: always()
         uses: actions/upload-artifact@v4
         with:
