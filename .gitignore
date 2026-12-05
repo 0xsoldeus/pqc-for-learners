@@ -1,0 +1,10 @@
+# Native build outputs and local caches
+.cache/
+**/.cache/
+build/
+**/build/
+
+# Compiled native artifacts must not be committed
+*.so
+*.so.*
+*.a
