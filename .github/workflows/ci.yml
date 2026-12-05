@@ -148,20 +148,14 @@ jobs:
           from pathlib import Path
 
           report = json.loads(Path("artifacts/mechanisms.json").read_text())
-          kems = report["KEMs"]
-          sigs = report["Sigs"]
-          required = {
-              "ML-KEM-768": "ML-KEM-768" in kems,
-              "ML-DSA-65": "ML-DSA-65" in sigs,
-              "SLH-DSA variant": any(name.startswith("SLH-DSA-") for name in sigs),
-          }
-          for name, present in required.items():
-              print(f"{name}: {'PRESENT' if present else 'MISSING'}")
-          missing = [name for name, present in required.items() if not present]
+          resolved = report["resolved_required"]
+          required = ("ml-kem-768", "ml-dsa-65", "slh-dsa")
+          missing = [name for name in required if not resolved.get(name)]
+          for name in required:
+              print(f"{name}: {resolved.get(name, [])}")
           if missing:
               raise SystemExit("Required native mechanisms missing: " + ", ".join(missing))
           PY
-
       - name: Run unit and native cryptography tests
         timeout-minutes: 15
         shell: bash
