@@ -31,7 +31,6 @@ jobs:
       LIBOQS_VERSION: "0.16.0"
       LIBOQS_PYTHON_VERSION: "0.16.0"
       OQS_ALGS_ENABLED: "STD"
-      LIBOQS_BUILD_HASH: ${{ hashFiles('scripts/build_liboqs.sh') }}
     steps:
       - name: Download source archive
         timeout-minutes: 3
@@ -66,6 +65,7 @@ jobs:
         shell: bash
         env:
           CACHE_HIT: ${{ steps.liboqs-cache.outputs.cache-hit }}
+          LIBOQS_BUILD_HASH: ${{ hashFiles('scripts/build_liboqs.sh') }}
         run: bash scripts/ci_report_cache.sh
       - name: Build and install pinned liboqs
         timeout-minutes: 20
