@@ -1,37 +1,25 @@
 name: PQC for Learners CI
-
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   lint:
     name: Workflow lint
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Download source archive
         timeout-minutes: 3
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          curl --fail --location --retry 3 \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
-            --output source.tar.gz
-          tar -xzf source.tar.gz --strip-components=1
-      - name: Run actionlint
-        timeout-minutes: 2
+        run: bash scripts/ci_download_source.sh
+      - name: Run ShellCheck and actionlint
+        timeout-minutes: 4
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          test -f .github/workflows/ci.yml
-          docker run --rm -v "$PWD:/repo" -w /repo \
-            rhysd/actionlint:1.7.12 .github/workflows/*.yml
+        run: bash scripts/ci_lint.sh
 
   verify:
     name: Native PQC, tests and notebook execution
@@ -43,46 +31,25 @@ jobs:
       LIBOQS_VERSION: "0.16.0"
       LIBOQS_PYTHON_VERSION: "0.16.0"
       OQS_ALGS_ENABLED: "STD"
+      LIBOQS_BUILD_HASH: ${{ hashFiles('scripts/build_liboqs.sh') }}
     steps:
       - name: Download source archive
         timeout-minutes: 3
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          mkdir -p artifacts
-          curl --fail --location --retry 3 \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
-            --output source.tar.gz
-          tar -xzf source.tar.gz --strip-components=1
-          rm source.tar.gz
-
+        run: bash scripts/ci_download_source.sh
       - name: Set up Python
         timeout-minutes: 5
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
       - name: Install native build dependencies
         timeout-minutes: 8
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          export DEBIAN_FRONTEND=noninteractive
-          sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
-            build-essential cmake ninja-build libssl-dev python3-dev curl git
-
+        run: bash scripts/ci_install_build_deps.sh
       - name: Prepare native cache directories
         timeout-minutes: 2
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          sudo mkdir -p /usr/local/lib /usr/local/include/oqs \
-            /usr/local/lib/cmake/liboqs /usr/local/lib/pkgconfig
-          sudo chown "$USER":"$USER" /usr/local/lib
-          sudo chown -R "$USER":"$USER" /usr/local/include/oqs \
-            /usr/local/lib/cmake/liboqs /usr/local/lib/pkgconfig
-
+        run: bash scripts/ci_prepare_cache.sh
       - name: Restore native liboqs cache
         id: liboqs-cache
         timeout-minutes: 5
@@ -94,67 +61,30 @@ jobs:
             /usr/local/lib/cmake/liboqs
             /usr/local/lib/pkgconfig/liboqs.pc
           key: ${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-liboqs-0.16.0-${{ env.OQS_ALGS_ENABLED }}-liboqs-python-${{ env.LIBOQS_PYTHON_VERSION }}-${{ hashFiles('scripts/build_liboqs.sh') }}-v1
-
       - name: Report native cache result
         timeout-minutes: 1
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          key="${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-liboqs-0.16.0-${{ env.OQS_ALGS_ENABLED }}-liboqs-python-${{ env.LIBOQS_PYTHON_VERSION }}-${{ hashFiles('scripts/build_liboqs.sh') }}-v1"
-          if [[ "${{ steps.liboqs-cache.outputs.cache-hit }}" == "true" ]]; then
-            echo "Cache restored from key: $key"
-          else
-            echo "Cache not found for input keys: $key"
-          fi
-
+        run: bash scripts/ci_report_cache.sh
       - name: Build and install pinned liboqs
         timeout-minutes: 20
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          mkdir -p artifacts
-          log=artifacts/liboqs-build.log
-          if ! scripts/build_liboqs.sh 2>&1 | tee "$log"; then
-            { echo "### liboqs build failure (last 100 lines)"; echo '~~~text'; tail -n 100 "$log"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-
+        run: bash scripts/build_liboqs.sh
       - name: Refresh linker cache and list native library
         timeout-minutes: 2
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          sudo ldconfig
-          ls -l /usr/local/lib/liboqs*
-
+        run: bash scripts/ci_linker_report.sh
       - name: Install Python dependencies
-        id: python-deps
         timeout-minutes: 10
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          python -m pip install --upgrade pip setuptools wheel
-          python -m pip install -r requirements-dev.txt "liboqs-python==${LIBOQS_PYTHON_VERSION}"
-
+        run: bash scripts/ci_install_python.sh
       - name: Report complete native mechanism inventory
         timeout-minutes: 3
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          mkdir -p artifacts
-          python scripts/env_report.py --output artifacts/mechanisms.json
-
-      - name: Ciphertext-handling diagnostic (non-gating)
-        shell: bash
+        run: bash scripts/ci_env_report.sh
+      - name: Ciphertext-handling diagnostic
         timeout-minutes: 5
-        run: |
-          set -euo pipefail
-          python scripts/diagnose_malformed_ct.py | tee "$RUNNER_TEMP/diag.json"
-          echo '### Malformed-ciphertext diagnostic' >> "$GITHUB_STEP_SUMMARY"
-          echo '~~~json' >> "$GITHUB_STEP_SUMMARY"
-          cat "$RUNNER_TEMP/diag.json" >> "$GITHUB_STEP_SUMMARY"
-          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
-
+        shell: bash
+        run: bash scripts/ci_run_diagnostic.sh
       - name: Upload diagnostic JSON
         if: always()
         timeout-minutes: 2
@@ -163,78 +93,24 @@ jobs:
           name: malformed-ct-diagnostic
           path: ${{ runner.temp }}/diag.json
           if-no-files-found: warn
-
-
       - name: Require standardized mechanisms
         timeout-minutes: 2
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          report = json.loads(Path("artifacts/mechanisms.json").read_text())
-          resolved = report["resolved_required"]
-          required = ("ml-kem-768", "ml-dsa-65", "slh-dsa")
-          missing = [name for name in required if not resolved.get(name)]
-          for name in required:
-              print(f"{name}: {resolved.get(name, [])}")
-          if missing:
-              raise SystemExit("Required native mechanisms missing: " + ", ".join(missing))
-          PY
-
+        run: bash scripts/ci_require_mechanisms.sh
       - name: Run unit and native cryptography tests
         timeout-minutes: 15
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          mkdir -p artifacts
-          log=artifacts/native-tests.log
-          set +e
-          python -m pytest -q tests/test_timing_analysis.py tests/test_hybrid_kex.py tests/test_signature_envelope.py \
-            --junitxml=artifacts/junit-native.xml 2>&1 | tee "$log"
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ]; then
-            { echo "### Native test failure (last 100 log lines)"; echo '~~~text'; tail -n 100 "$log"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
-            exit "$status"
-          fi
-
+        run: bash scripts/ci_run_native_tests.sh
       - name: Execute every Jupyter notebook
         timeout-minutes: 30
         if: always() && steps.python-deps.outcome == 'success'
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          mkdir -p artifacts
-          log=artifacts/notebook-tests.log
-          set +e
-          python -m pytest -q tests/test_notebooks.py --junitxml=artifacts/junit-notebooks.xml 2>&1 | tee "$log"
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ]; then
-            { echo "### Notebook execution failure (last 120 log lines)"; echo '~~~text'; tail -n 120 "$log"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
-            exit "$status"
-          fi
-
+        run: bash scripts/ci_run_notebooks.sh
       - name: Run ML-KEM arithmetic self-tests
         timeout-minutes: 3
         if: always() && steps.python-deps.outcome == 'success'
         shell: bash
-        run: |
-          set -Eeuo pipefail
-          mkdir -p artifacts
-          log=artifacts/mlkem-math.log
-          set +e
-          python 02-key-encapsulation/mlkem_math.py 2>&1 | tee "$log"
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ]; then
-            { echo "### ML-KEM arithmetic self-test failure"; echo '~~~text'; tail -n 100 "$log"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
-            exit "$status"
-          fi
-
+        run: bash scripts/ci_run_mlkem_math.sh
       - name: Upload CI evidence
         timeout-minutes: 3
         if: always()
