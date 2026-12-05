@@ -64,6 +64,8 @@ jobs:
       - name: Report native cache result
         timeout-minutes: 1
         shell: bash
+        env:
+          CACHE_HIT: ${{ steps.liboqs-cache.outputs.cache-hit }}
         run: bash scripts/ci_report_cache.sh
       - name: Build and install pinned liboqs
         timeout-minutes: 20
@@ -74,6 +76,7 @@ jobs:
         shell: bash
         run: bash scripts/ci_linker_report.sh
       - name: Install Python dependencies
+        id: python-deps
         timeout-minutes: 10
         shell: bash
         run: bash scripts/ci_install_python.sh
