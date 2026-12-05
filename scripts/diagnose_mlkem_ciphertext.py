@@ -38,7 +38,7 @@ def main() -> None:
 
         cases = [
             ("truncated_by_one", ciphertext[:-1]),
-            ("extended_by_one", ciphertext + b"\\x00"),
+            ("extended_by_one", ciphertext + b"\x00"),
             ("single_bit_flip", bytes([ciphertext[0] ^ 1]) + ciphertext[1:]),
             ("all_zero", bytes(expected_length)),
         ]
@@ -69,7 +69,7 @@ def main() -> None:
         "algorithm": algorithm,
         "observations": observations,
     }
-    payload = json.dumps(report, indent=2, sort_keys=True) + "\\n"
+    payload = json.dumps(report, indent=2, sort_keys=True) + "\n"
     Path("artifacts").mkdir(exist_ok=True)
     Path("artifacts/mlkem-ciphertext-diagnostic.json").write_text(
         payload, encoding="utf-8"
