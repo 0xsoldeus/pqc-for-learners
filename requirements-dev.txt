@@ -1,5 +1,8 @@
 -r requirements.txt
-pytest>=8.0
-nbclient>=0.10
-nbformat>=5.10
-ipykernel>=6.0
+
+# Pinned CI test and notebook execution dependencies.
+pytest==8.4.2
+pytest-timeout==2.4.0
+nbclient==0.10.2
+nbformat==5.10.4
+ipykernel==6.30.1
