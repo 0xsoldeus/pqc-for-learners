@@ -11,11 +11,20 @@ import oqs
 FORMAT_VERSION = 1
 
 
+def _normalize_algorithm_name(name: str) -> str:
+    """Normalize provider spelling for validation without rewriting stored names."""
+    return name.casefold().replace("_", "-")
+
+
 def _require_pqc_signature_algorithm(algorithm: str) -> None:
     if not isinstance(algorithm, str) or not (
-        algorithm.startswith("ML-DSA-") or algorithm.startswith("SLH-DSA-")
+        _normalize_algorithm_name(algorithm).startswith("ml-dsa-")
+        or _normalize_algorithm_name(algorithm).startswith("slh-dsa-")
     ):
-        raise ValueError("algorithm must identify ML-DSA or SLH-DSA")
+        raise ValueError(
+            "algorithm must identify ML-DSA or SLH-DSA, "
+            f"got {algorithm!r}"
+        )
     if algorithm not in oqs.get_enabled_sig_mechanisms():
         raise RuntimeError(f"signature mechanism is not enabled: {algorithm}")
 
