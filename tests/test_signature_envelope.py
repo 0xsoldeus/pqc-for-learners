@@ -3,28 +3,31 @@ from __future__ import annotations
 import base64
 import copy
 
+import oqs
 import pytest
-
-oqs = pytest.importorskip("oqs")
 
 from solutions_03_signature import signature_module
 
 
-@pytest.mark.parametrize(
-    "family,preferred",
-    [
-        ("ML-DSA-", "ML-DSA-65"),
-        ("SLH-DSA-", "SLH-DSA-SHA2-128s"),
-    ],
-)
-def test_native_signature_family_round_trip_and_tampering(family, preferred):
-    enabled = oqs.get_enabled_sig_mechanisms()
-    algorithm = preferred if preferred in enabled else next(
-        (name for name in enabled if name.startswith(family)), None
-    )
-    if algorithm is None:
-        pytest.fail(f"CI requires an enabled native {family} mechanism")
+def normalize_algorithm(name: str) -> str:
+    return name.lower().replace("_", "-")
 
+
+def resolve_native_algorithm(names, wanted: str) -> str:
+    enabled = sorted(names)
+    matches = [
+        name
+        for name in enabled
+        if normalize_algorithm(name).startswith(normalize_algorithm(wanted))
+    ]
+    if not matches:
+        pytest.fail(f"CI requires native {wanted}; enabled mechanisms: {enabled}")
+    return matches[0]
+
+
+@pytest.mark.parametrize("wanted", ["ml-dsa-65", "slh-dsa"])
+def test_native_signature_family_round_trip_and_tampering(wanted):
+    algorithm = resolve_native_algorithm(oqs.get_enabled_sig_mechanisms(), wanted)
     message = b"pqc-for-learners signed test payload"
     envelope = signature_module.create_envelope(algorithm, message)
     assert signature_module.verify_envelope(envelope)
@@ -41,14 +44,7 @@ def test_native_signature_family_round_trip_and_tampering(family, preferred):
 
 
 def test_signature_envelope_rejects_bad_schema_and_base64():
-    enabled = oqs.get_enabled_sig_mechanisms()
-    algorithm = next(
-        (name for name in enabled if name.startswith(("ML-DSA-", "SLH-DSA-"))),
-        None,
-    )
-    if algorithm is None:
-        pytest.fail("CI requires an enabled native ML-DSA or SLH-DSA mechanism")
-
+    algorithm = resolve_native_algorithm(oqs.get_enabled_sig_mechanisms(), "ml-dsa-65")
     envelope = signature_module.create_envelope(algorithm, b"sample")
     malformed = dict(envelope)
     malformed.pop("signature_b64")
