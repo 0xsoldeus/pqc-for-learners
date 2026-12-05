@@ -67,23 +67,58 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
             build-essential cmake ninja-build libssl-dev python3-dev curl git
 
+      - name: Prepare native cache directories
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo mkdir -p /usr/local/lib /usr/local/include/oqs \
+            /usr/local/lib/cmake/liboqs /usr/local/lib/pkgconfig
+          sudo chown "$USER":"$USER" /usr/local/lib
+          sudo chown -R "$USER":"$USER" /usr/local/include/oqs \
+            /usr/local/lib/cmake/liboqs /usr/local/lib/pkgconfig
+
+      - name: Restore native liboqs cache
+        id: liboqs-cache
+        timeout-minutes: 5
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/liboqs*
+            /usr/local/include/oqs
+            /usr/local/lib/cmake/liboqs
+            /usr/local/lib/pkgconfig/liboqs.pc
+          key: ${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-liboqs-0.16.0-${{ env.OQS_ALGS_ENABLED }}-liboqs-python-${{ env.LIBOQS_PYTHON_VERSION }}-${{ hashFiles('scripts/build_liboqs.sh') }}-v1
+
+      - name: Report native cache result
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          key="${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-liboqs-0.16.0-${{ env.OQS_ALGS_ENABLED }}-liboqs-python-${{ env.LIBOQS_PYTHON_VERSION }}-${{ hashFiles('scripts/build_liboqs.sh') }}-v1"
+          if [[ "${{ steps.liboqs-cache.outputs.cache-hit }}" == "true" ]]; then
+            echo "Cache restored from key: $key"
+          else
+            echo "Cache not found for input keys: $key"
+          fi
+
       - name: Build and install pinned liboqs
         timeout-minutes: 20
         shell: bash
         run: |
-          set -euo pipefail
-          set -x
-          git clone --depth 1 --branch "${LIBOQS_VERSION}" --single-branch \
-            https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs
-          cd /tmp/liboqs
-          cmake -S . -B build -GNinja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/usr/local \
-            -DBUILD_SHARED_LIBS=ON \
-            -DOQS_BUILD_ONLY_LIB=ON \
-            -DOQS_ALGS_ENABLED=STD
-          cmake --build build -j"$(nproc)"
-          sudo cmake --install build
+          set -Eeuo pipefail
+          mkdir -p artifacts
+          log=artifacts/liboqs-build.log
+          if ! scripts/build_liboqs.sh 2>&1 | tee "$log"; then
+            { echo "### liboqs build failure (last 100 lines)"; echo '~~~text'; tail -n 100 "$log"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Refresh linker cache and list native library
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -Eeuo pipefail
           sudo ldconfig
           ls -l /usr/local/lib/liboqs*
 
