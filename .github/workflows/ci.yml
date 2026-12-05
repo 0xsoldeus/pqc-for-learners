@@ -26,7 +26,12 @@ jobs:
           tar -xzf source.tar.gz --strip-components=1
       - name: Run actionlint
         timeout-minutes: 2
-        uses: docker://rhysd/actionlint:1.7.12
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -f .github/workflows/ci.yml
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            rhysd/actionlint:1.7.12 .github/workflows/*.yml
 
   verify:
     name: Native PQC, tests and notebook execution
