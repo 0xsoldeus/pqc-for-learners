@@ -55,3 +55,17 @@ def test_signature_envelope_rejects_bad_schema_and_base64():
     malformed["message_b64"] = "not base64!"
     with pytest.raises(ValueError, match="Base64"):
         signature_module.verify_envelope(malformed)
+
+
+
+def test_underscore_form_provider_identifier_round_trips_exactly():
+    algorithm = resolve_native_algorithm(
+        oqs.get_enabled_sig_mechanisms(), "slh-dsa"
+    )
+    assert "_" in algorithm, f"Expected provider underscore spelling, got {algorithm!r}"
+
+    envelope = signature_module.create_envelope(
+        algorithm, b"underscore provider identifier"
+    )
+    assert envelope["algorithm"] == algorithm
+    assert signature_module.verify_envelope(envelope)
