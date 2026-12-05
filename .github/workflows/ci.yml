@@ -144,6 +144,27 @@ jobs:
           mkdir -p artifacts
           python scripts/env_report.py --output artifacts/mechanisms.json
 
+      - name: Ciphertext-handling diagnostic (non-gating)
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          python scripts/diagnose_malformed_ct.py | tee "$RUNNER_TEMP/diag.json"
+          echo '### Malformed-ciphertext diagnostic' >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~json' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/diag.json" >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload diagnostic JSON
+        if: always()
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: malformed-ct-diagnostic
+          path: ${{ runner.temp }}/diag.json
+          if-no-files-found: warn
+
+
       - name: Require standardized mechanisms
         timeout-minutes: 2
         shell: bash
