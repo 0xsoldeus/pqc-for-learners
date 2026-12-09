@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 import oqs
 
@@ -57,3 +59,19 @@ def test_hybrid_rejects_malformed_x25519_key():
         )
         with pytest.raises(ValueError, match="exactly 32"):
             recipient.decapsulate(changed)
+
+
+@pytest.mark.parametrize("delta", [-1, 1])
+def test_hybrid_validates_mlkem_input_lengths(delta):
+    def resize(value):
+        return value[:-1] if delta < 0 else value + bytes(1)
+
+    with hybrid_module.HybridRecipient(enabled_mlkem()) as recipient:
+        bundle = recipient.public_bundle()
+        with pytest.raises(ValueError, match="public key.*length"):
+            hybrid_module.encapsulate(replace(bundle, mlkem_public_key=resize(bundle.mlkem_public_key)))
+
+        message, key = hybrid_module.encapsulate(bundle)
+        with pytest.raises(ValueError, match="ciphertext.*length"):
+            recipient.decapsulate(replace(message, mlkem_ciphertext=resize(message.mlkem_ciphertext)))
+        assert recipient.decapsulate(message) == key
