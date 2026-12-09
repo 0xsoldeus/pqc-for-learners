@@ -9,11 +9,13 @@ from nbclient import NotebookClient
 
 
 ROOT = Path(__file__).resolve().parents[1]
+EXECUTED_DIR = Path(os.environ.get("PQC_EXECUTED_NOTEBOOKS_DIR", ROOT / "executed-notebooks"))
 NOTEBOOKS = sorted(
     path for path in ROOT.rglob("*.ipynb")
     if ".ipynb_checkpoints" not in path.parts
+    and not path.is_relative_to(ROOT / "executed-notebooks")
+    and not path.is_relative_to(EXECUTED_DIR.resolve())
 )
-EXECUTED_DIR = Path(os.environ.get("PQC_EXECUTED_NOTEBOOKS_DIR", ROOT / "executed-notebooks"))
 
 
 @pytest.mark.parametrize(

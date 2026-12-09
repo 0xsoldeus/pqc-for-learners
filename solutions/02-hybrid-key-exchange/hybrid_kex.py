@@ -135,8 +135,10 @@ class HybridRecipient:
             raise ValueError("message algorithm does not match recipient key")
         if not isinstance(message.x25519_public_key, bytes) or len(message.x25519_public_key) != 32:
             raise ValueError("initiator X25519 public key must be exactly 32 bytes")
-        if not isinstance(message.mlkem_ciphertext, bytes) or not message.mlkem_ciphertext:
-            raise ValueError("ML-KEM ciphertext must be a non-empty byte string")
+        if not isinstance(message.mlkem_ciphertext, bytes) or (
+            len(message.mlkem_ciphertext) != self._kem.details["length_ciphertext"]
+        ):
+            raise ValueError("ML-KEM ciphertext has an invalid type or length")
 
         # X25519 rejects invalid/low-order public inputs in the cryptography API.
         x_secret = self._x25519_private.exchange(
@@ -188,6 +190,8 @@ def encapsulate(bundle: RecipientPublicBundle) -> tuple[InitiatorMessage, bytes]
     )
 
     with oqs.KeyEncapsulation(bundle.algorithm) as kem_sender:
+        if len(bundle.mlkem_public_key) != kem_sender.details["length_public_key"]:
+            raise ValueError("ML-KEM public key has an invalid length")
         ciphertext, mlkem_secret = kem_sender.encap_secret(bundle.mlkem_public_key)
 
     message = InitiatorMessage(

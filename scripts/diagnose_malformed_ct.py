@@ -43,7 +43,7 @@ def run_case(algorithm: str, case: str) -> dict[str, object]:
             "raised": False,
             "exc_type": None,
             "exc_msg": None,
-            "returned_ss": None,
+            "returned_ss_bytes": None,
             "returned_ss_equals_original": None,
         }
         try:
@@ -56,7 +56,7 @@ def run_case(algorithm: str, case: str) -> dict[str, object]:
             )
         else:
             result.update(
-                returned_ss=returned_ss.hex(),
+                returned_ss_bytes=len(returned_ss),
                 returned_ss_equals_original=(returned_ss == original_ss),
             )
         return result
