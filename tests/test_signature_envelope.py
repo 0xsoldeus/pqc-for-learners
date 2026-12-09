@@ -46,6 +46,18 @@ def test_native_signature_family_round_trip_and_tampering(wanted):
 def test_signature_envelope_rejects_bad_schema_and_base64():
     algorithm = resolve_native_algorithm(oqs.get_enabled_sig_mechanisms(), "ml-dsa-65")
     envelope = signature_module.create_envelope(algorithm, b"sample")
+    for version in (True, 1.0):
+        with pytest.raises(ValueError, match="version"):
+            signature_module.verify_envelope(dict(envelope, version=version))
+
+    for field in ("public_key_b64", "signature_b64"):
+        raw = base64.b64decode(envelope[field])
+        for wrong_size in (raw[:-1], raw + bytes(1)):
+            malformed = dict(envelope)
+            malformed[field] = base64.b64encode(wrong_size).decode("ascii")
+            with pytest.raises(ValueError, match="length"):
+                signature_module.verify_envelope(malformed)
+
     malformed = dict(envelope)
     malformed.pop("signature_b64")
     with pytest.raises(ValueError, match="fields"):

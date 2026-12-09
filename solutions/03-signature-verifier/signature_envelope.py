@@ -78,7 +78,7 @@ def verify_envelope(envelope: dict[str, Any]) -> bool:
         raise ValueError("envelope fields do not match the required schema")
     if envelope["format"] != "pqc-for-learners-signature":
         raise ValueError("unsupported envelope format")
-    if envelope["version"] != FORMAT_VERSION:
+    if type(envelope["version"]) is not int or envelope["version"] != FORMAT_VERSION:
         raise ValueError("unsupported envelope version")
 
     algorithm = envelope["algorithm"]
@@ -90,6 +90,10 @@ def verify_envelope(envelope: dict[str, Any]) -> bool:
         raise ValueError("public key and signature must be non-empty")
 
     with oqs.Signature(algorithm) as verifier:
+        if len(public_key) != verifier.details["length_public_key"]:
+            raise ValueError("public key has an invalid length")
+        if len(signature) != verifier.details["length_signature"]:
+            raise ValueError("signature has an invalid length")
         return bool(verifier.verify(message, signature, public_key))
 
 
@@ -98,7 +102,7 @@ if __name__ == "__main__":
     algorithm = next(
         (name for name in ("ML-DSA-65", "SLH-DSA-SHA2-128s") if name in enabled),
         next(
-            (name for name in enabled if name.startswith(("ML-DSA-", "SLH-DSA-"))),
+            (name for name in enabled if _normalize_algorithm_name(name).startswith(("ml-dsa-", "slh-dsa-"))),
             "",
         ),
     )
